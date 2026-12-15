@@ -131,7 +131,7 @@
   function inputs() {
     return {
       dep: $('f-dep').value, ret: $('f-ret').value, exam: $('f-exam').value, name: $('f-name').value,
-      school: $('f-school').value, grade: $('f-grade').value, cls: normCls($('f-cls').value), num: normNum($('f-num').value),
+      school: $('f-school').value, grade: $('f-grade').value, cls: normCls($('f-cls').value), num: normNum($('f-num').value), memo: $('f-memo').value.trim(),
     };
   }
   /* 所属（校種・学年・組・番号）の整え方と表示 */
@@ -344,7 +344,7 @@
     if (d) {
       const b = batchRows[+d.dataset.detail];
       $('f-name').value = b.name; $('f-dep').value = b.dep; $('f-ret').value = b.ret; $('f-exam').value = b.ex; state.pick = null; state.currentId = null; $('save-msg').textContent = '';
-      $('f-school').value = b.school; $('f-grade').value = b.grade || '1'; $('f-cls').value = b.cls; $('f-num').value = b.num;
+      $('f-school').value = b.school; $('f-grade').value = b.grade || '1'; $('f-cls').value = b.cls; $('f-num').value = b.num; $('f-memo').value = '';
       renderSingle(); setTab('single'); window.scrollTo(0, 0); return;
     }
     if (e.target.id === 'csv-out') {
@@ -497,11 +497,11 @@
     if (!v.name.trim()) { msg.textContent = '氏名を入力してから保存してください'; msg.style.color = 'var(--danger)'; return; }
     if (!typeId) { msg.textContent = '判定が確定してから保存してください'; msg.style.color = 'var(--danger)'; return; }
     msg.style.color = 'var(--sub)'; msg.textContent = '保存中…';
-    const rec = { id: state.currentId || null, school: v.school, grade: v.grade, cls: v.cls, num: normNum(v.num), name: v.name.trim(), dep: v.dep, ret: v.ret, exam: v.exam, pick: state.pick || null, typeId, updated: new Date().toISOString() };
+    const rec = { id: state.currentId || null, school: v.school, grade: v.grade, cls: v.cls, num: normNum(v.num), name: v.name.trim(), dep: v.dep, ret: v.ret, exam: v.exam, pick: state.pick || null, typeId, ...(v.memo ? { memo: v.memo } : {}), updated: new Date().toISOString() };
     try {
       await sdMutate((list) => {
         let i = rec.id ? list.findIndex((x) => x.id === rec.id) : list.findIndex((x) => x.name === rec.name && x.dep === rec.dep);
-        if (i >= 0) { rec.id = list[i].id; if (list[i].memo) rec.memo = list[i].memo; } else rec.id = newId();  // 旧データのメモは消さずに引き継ぐ
+        if (i >= 0) rec.id = list[i].id; else rec.id = newId();
         if (i >= 0) list[i] = rec; else list.push(rec);
         return list;
       }, `${rec.name} を保存`);
@@ -622,7 +622,7 @@
     if (o) {
       const r0 = SD.list.find((x) => x.id === o.dataset.open); if (!r0) return; const r = eff(r0);
       $('f-name').value = r.name; $('f-dep').value = r.dep; $('f-ret').value = r.ret; $('f-exam').value = r.exam || 'auto';
-      $('f-school').value = r.school || '高校'; $('f-grade').value = r.grade ? String(r.grade) : '1'; $('f-cls').value = r.cls || ''; $('f-num').value = r.num || '';
+      $('f-school').value = r.school || '高校'; $('f-grade').value = r.grade ? String(r.grade) : '1'; $('f-cls').value = r.cls || ''; $('f-num').value = r.num || ''; $('f-memo').value = r.memo || '';
       state.pick = r.pick || null; state.currentId = r.id; renderSingle(); setTab('single'); window.scrollTo(0, 0);
       $('save-msg').style.color = 'var(--sub)'; $('save-msg').textContent = `「${r.name}」を開いています。保存すると上書きされます。`;
     }
@@ -637,7 +637,7 @@
     download('留学生_保存一覧.csv', lines.join('\n') + '\n');
   });
   $('f-clear').addEventListener('click', () => {
-    ['f-name', 'f-num', 'f-dep', 'f-ret'].forEach((id) => { $(id).value = ''; });   // 校種・学年・組は残す（同じクラスを続けて入力できる）
+    ['f-name', 'f-num', 'f-memo', 'f-dep', 'f-ret'].forEach((id) => { $(id).value = ''; });   // 校種・学年・組は残す（同じクラスを続けて入力できる）
     $('f-exam').value = 'auto'; state.pick = null; state.currentId = null; $('save-msg').textContent = ''; renderSingle();
   });
   (function initSd() {
