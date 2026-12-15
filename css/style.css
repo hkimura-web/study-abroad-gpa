@@ -112,3 +112,15 @@ table.res { border-collapse: collapse; width: 100%; background: #fff; font-size:
 /* 組・番号などの短い入力欄 */
 .fields input.sm, .fields select.sm, .row input.sm { min-width: 0; width: 92px; }
 .row select.filter { min-width: 140px; }
+h1 a { color: inherit; text-decoration: none; }
+h1 a:hover { text-decoration: underline; }
+/* 生徒一覧のその場編集 */
+.res.edit input, .res.edit select { min-width: 0; padding: 4px 6px; font-size: 14px; }
+.res.edit input.sm { width: 64px; } .res.edit input.nm { width: 140px; } .res.edit select { width: auto; }
+.res tr.dirty td { background: #fff8d6; }
+.editbar { display: none; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; position: sticky; top: 92px; z-index: 3; }
+.editbar.on { display: flex; }
+.editbar button { padding: 4px 12px; }
+.bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--accent-weak); border-radius: 8px; padding: 8px 12px; font-size: 13.5px; }
+.bulk select, .bulk input { min-width: 0; width: auto; padding: 4px 6px; } .bulk input.sm { width: 84px; }
+.res.edit td { white-space: nowrap; }

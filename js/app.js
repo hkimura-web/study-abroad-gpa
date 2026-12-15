@@ -314,6 +314,7 @@
     setTab(b.dataset.tab);
     if (b.dataset.tab === 'students' && !SD.loaded && sdConf().token && sdConf().owner) sdConnect();
   });
+  $('home').addEventListener('click', (e) => { e.preventDefault(); setTab('single'); window.scrollTo(0, 0); });   // タイトルを押すと個別判定の最初に戻る
   ['f-school', 'f-grade', 'f-cls', 'f-num', 'f-name', 'f-dep', 'f-ret', 'f-exam'].forEach((id) => $(id).addEventListener('input', () => {
     if (['f-dep', 'f-ret', 'f-exam'].includes(id)) state.pick = null;
     renderSingle();
@@ -508,20 +509,66 @@
       msg.textContent = `保存しました：${affil(rec)} ${rec.name}（${TYPES[typeId].label}）`; renderStudents();
     } catch (err) { msg.style.color = 'var(--danger)'; msg.textContent = err.message; }
   }
+  /* 一覧のその場編集：変更はいったん SD.edits に溜めて、まとめて保存する */
+  const EDIT_KEYS = ['school', 'grade', 'cls', 'num', 'name'];
+  SD.edits = {};
+  const eff = (r) => ({ ...r, ...(SD.edits[r.id] || {}) });
+  const optHtml = (pairs, cur) => pairs.map(([v, l]) => `<option value="${v}"${String(cur == null ? '' : cur) === v ? ' selected' : ''}>${l}</option>`).join('');
+  const SCHOOL_OPTS = [['', '未設定'], ['中学', '中学'], ['高校', '高校']];
+  const GRADE_OPTS = [['', '—'], ['1', '1年'], ['2', '2年'], ['3', '3年']];
   function renderStudents() {
     $('sd-panel').hidden = !SD.loaded;
     if (!SD.loaded) return;
     const q = $('sd-q').value.trim().toLowerCase(), fs = $('sd-school').value, fg = $('sd-grade').value, fc = normCls($('sd-cls').value);
-    const list = SD.list
+    const list = SD.list.map(eff)
       .filter((r) => (!q || (r.name || '').toLowerCase().includes(q)) && (!fs || r.school === fs) && (!fg || String(r.grade) === fg) && (!fc || normCls(r.cls) === fc))
       .sort(cmpRec);
     if (!SD.list.length) { $('sd-list').innerHTML = '<div class="empty">保存された生徒はまだいません。個別判定で「判定を保存」を押すと、ここに並びます。</div>'; return; }
     if (!list.length) { $('sd-list').innerHTML = '<div class="empty">条件に合う生徒がいません。</div>'; return; }
     const hasMemo = list.some((r) => r.memo);
-    $('sd-list').innerHTML = `<p class="small" style="margin:0 0 6px">${list.length}件（校種・学年・組・番号の順）</p><div class="scroll"><table class="res"><thead><tr><th>所属</th><th>番号</th><th>氏名</th><th>出発日</th><th>帰国日</th><th>判定</th>${hasMemo ? '<th>メモ</th>' : ''}<th>更新</th><th></th></tr></thead><tbody>` +
-      list.map((r) => `<tr><td>${esc(affil({ school: r.school, grade: r.grade, cls: r.cls }) || '（未設定）')}</td><td>${esc(r.num || '')}</td><td>${esc(r.name)}</td><td>${esc(r.dep)}</td><td>${esc(r.ret)}</td><td class="t">${esc(sdLabel(r))}</td>${hasMemo ? `<td>${esc(r.memo || '')}</td>` : ''}<td>${esc((r.updated || '').slice(0, 10))}</td>
+    const bulk = `<div class="bulk"><b>表示中の${list.length}人にまとめて設定</b>
+      校種 <select id="bulk-school">${optHtml([['', '変えない'], ['中学', '中学'], ['高校', '高校']], '')}</select>
+      学年 <select id="bulk-grade">${optHtml([['', '変えない'], ['1', '1年'], ['2', '2年'], ['3', '3年']], '')}</select>
+      組 <input id="bulk-cls" type="text" class="sm" maxlength="4" placeholder="変えない" autocomplete="off">
+      <button class="ghost" data-act="bulk">設定する</button></div>`;
+    $('sd-list').innerHTML = `<div class="editbar" id="sd-bar"></div>${bulk}<p class="small" style="margin:6px 0">${list.length}件（校種・学年・組・番号の順）。校種・学年・組・番号・氏名は、そのまま書き換えられます。</p><div class="scroll"><table class="res edit"><thead><tr><th>校種</th><th>学年</th><th>組</th><th>番号</th><th>氏名</th><th>出発日</th><th>帰国日</th><th>判定</th>${hasMemo ? '<th>メモ</th>' : ''}<th>更新</th><th></th></tr></thead><tbody>` +
+      list.map((r) => `<tr data-id="${esc(r.id)}" class="${SD.edits[r.id] ? 'dirty' : ''}">
+        <td><select data-f="school">${optHtml(SCHOOL_OPTS, r.school)}</select></td>
+        <td><select data-f="grade">${optHtml(GRADE_OPTS, r.grade)}</select></td>
+        <td><input data-f="cls" class="sm" type="text" maxlength="4" value="${esc(r.cls || '')}" autocomplete="off"></td>
+        <td><input data-f="num" class="sm" type="text" inputmode="numeric" maxlength="3" value="${esc(r.num || '')}" autocomplete="off"></td>
+        <td><input data-f="name" class="nm" type="text" value="${esc(r.name)}" autocomplete="off"></td>
+        <td>${esc(r.dep)}</td><td>${esc(r.ret)}</td><td class="t">${esc(sdLabel(r))}</td>${hasMemo ? `<td>${esc(r.memo || '')}</td>` : ''}<td>${esc((r.updated || '').slice(0, 10))}</td>
         <td style="white-space:nowrap"><button class="ghost" data-open="${esc(r.id)}">開く</button> <button class="ghost danger" data-del="${esc(r.id)}">削除</button></td></tr>`).join('') + '</tbody></table></div>';
+    updateBar();
   }
+  function updateBar() {
+    const bar = $('sd-bar'); if (!bar) return;
+    const n = Object.keys(SD.edits).length;
+    bar.classList.toggle('on', n > 0);
+    bar.innerHTML = n ? `<span>変更が${n}件あります（まだ保存されていません）</span><button data-act="save-edits">まとめて保存</button><button class="ghost" data-act="undo-edits">変更を取り消す</button>` : '';
+  }
+  function setEdit(id, patch) {
+    const base = SD.list.find((x) => x.id === id); if (!base) return;
+    const cur = { ...(SD.edits[id] || {}), ...patch };
+    const same = EDIT_KEYS.every((k) => String(cur[k] === undefined ? (base[k] == null ? '' : base[k]) : cur[k]) === String(base[k] == null ? '' : base[k]));
+    if (same) delete SD.edits[id]; else SD.edits[id] = cur;
+  }
+  async function saveEdits() {
+    const ids = Object.keys(SD.edits), clean = {};
+    for (const id of ids) {
+      const base = SD.list.find((x) => x.id === id), e = { ...base, ...SD.edits[id] };
+      const name = String(e.name || '').trim();
+      if (!name) { sdMsg('氏名が空の行があります。入力してから保存してください', true); return; }
+      clean[id] = { school: e.school || '', grade: normGrade(e.grade), cls: normCls(e.cls), num: normNum(e.num), name };
+    }
+    sdMsg('保存中…');
+    try {
+      await sdMutate((list) => list.map((r) => (clean[r.id] ? { ...r, ...clean[r.id], updated: new Date().toISOString() } : r)), `${ids.length}件の所属・氏名を更新`);
+      SD.edits = {}; renderStudents(); sdMsg(`${ids.length}件を保存しました`);
+    } catch (err) { sdMsg(err.message, true); }
+  }
+  window.addEventListener('beforeunload', (e) => { if (Object.keys(SD.edits).length) { e.preventDefault(); e.returnValue = ''; } });
   /* 並び順：中学→高校、学年、組、番号、氏名 */
   function cmpRec(a, b) {
     const ord = { 中学: 0, 高校: 1 };
@@ -531,12 +578,30 @@
     const n = (+a.num || 9999) - (+b.num || 9999); if (n) return n;
     return String(a.name).localeCompare(String(b.name), 'ja');
   }
+  $('sd-list').addEventListener('input', (e) => {
+    const f = e.target.dataset.f; if (!f) return;
+    const tr = e.target.closest('tr'); setEdit(tr.dataset.id, { [f]: e.target.value });
+    tr.classList.toggle('dirty', !!SD.edits[tr.dataset.id]); updateBar();
+  });
   $('sd-connect').addEventListener('click', sdConnect);
   ['sd-q', 'sd-school', 'sd-grade', 'sd-cls'].forEach((id) => $(id).addEventListener('input', renderStudents));
   $('sd-list').addEventListener('click', async (e) => {
-    const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
+    const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]'), act = e.target.closest('[data-act]');
+    if (act) {
+      if (act.dataset.act === 'save-edits') await saveEdits();
+      if (act.dataset.act === 'undo-edits') { SD.edits = {}; renderStudents(); sdMsg('変更を取り消しました'); }
+      if (act.dataset.act === 'bulk') {
+        const sc = $('bulk-school').value, gr = $('bulk-grade').value, cl = normCls($('bulk-cls').value);
+        if (!sc && !gr && !cl) { sdMsg('まとめて設定する項目（校種・学年・組）を選んでください', true); return; }
+        const q = $('sd-q').value.trim().toLowerCase(), fs = $('sd-school').value, fg = $('sd-grade').value, fc = normCls($('sd-cls').value);
+        SD.list.map(eff).filter((r) => (!q || (r.name || '').toLowerCase().includes(q)) && (!fs || r.school === fs) && (!fg || String(r.grade) === fg) && (!fc || normCls(r.cls) === fc))
+          .forEach((r) => setEdit(r.id, { ...(sc ? { school: sc } : {}), ...(gr ? { grade: gr } : {}), ...(cl ? { cls: cl } : {}) }));
+        renderStudents(); sdMsg('表に反映しました。内容を確かめて「まとめて保存」を押してください');
+      }
+      return;
+    }
     if (o) {
-      const r = SD.list.find((x) => x.id === o.dataset.open); if (!r) return;
+      const r0 = SD.list.find((x) => x.id === o.dataset.open); if (!r0) return; const r = eff(r0);
       $('f-name').value = r.name; $('f-dep').value = r.dep; $('f-ret').value = r.ret; $('f-exam').value = r.exam || 'auto';
       $('f-school').value = r.school || '高校'; $('f-grade').value = r.grade ? String(r.grade) : '1'; $('f-cls').value = r.cls || ''; $('f-num').value = r.num || '';
       state.pick = r.pick || null; state.currentId = r.id; renderSingle(); setTab('single'); window.scrollTo(0, 0);
@@ -544,7 +609,7 @@
     }
     if (d) {
       const r = SD.list.find((x) => x.id === d.dataset.del); if (!r || !confirm(`「${r.name}」を一覧から削除します。よろしいですか？`)) return;
-      try { await sdMutate((list) => list.filter((x) => x.id !== r.id), `${r.name} を削除`); renderStudents(); sdMsg('削除しました'); }
+      try { await sdMutate((list) => list.filter((x) => x.id !== r.id), `${r.name} を削除`); delete SD.edits[r.id]; renderStudents(); sdMsg('削除しました'); }
       catch (err) { sdMsg(err.message, true); }
     }
   });
