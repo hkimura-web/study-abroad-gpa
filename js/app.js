@@ -128,7 +128,22 @@
 
   /* ---------- 個別判定 ---------- */
   const state = { pick: null };
-  function inputs() { return { dep: $('f-dep').value, ret: $('f-ret').value, exam: $('f-exam').value, name: $('f-name').value }; }
+  function inputs() {
+    return {
+      dep: $('f-dep').value, ret: $('f-ret').value, exam: $('f-exam').value, name: $('f-name').value,
+      school: $('f-school').value, grade: $('f-grade').value, cls: normCls($('f-cls').value), num: normNum($('f-num').value),
+    };
+  }
+  /* 所属（校種・学年・組・番号）の整え方と表示 */
+  const zen2han = (s) => String(s == null ? '' : s).replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).trim();
+  const normCls = (s) => zen2han(s).replace(/組$/, '').trim();
+  const normNum = (s) => zen2han(s).replace(/番$/, '').trim();
+  const normGrade = (s) => { const m = zen2han(s).match(/[1-3]/); return m ? m[0] : ''; };
+  const normSchool = (s) => { const t = String(s || ''); return /中/.test(t) ? '中学' : '高校'; };
+  function affil(r) {
+    if (!r || !r.grade) return '';
+    return `${r.school || '高校'}${r.grade}年${r.cls ? r.cls + '組' : ''}${r.num ? r.num + '番' : ''}`;
+  }
 
   function posText(c, fallbackGap) {
     return segName(c.seg) + (c.gap ? '（休業中）' : '');
@@ -162,7 +177,7 @@
       $('f-exam-wrap').hidden = true; return;
     }
     const res = judge({ dep: v.dep, ret: v.ret, cals, exam: v.exam });
-    const head = `<div class="printhead"><b>${esc(v.name || '')}</b>　出発 ${esc(v.dep)} / 帰国 ${esc(v.ret)}</div>`;
+    const head = `<div class="printhead"><b>${esc(affil(v))}　${esc(v.name || '')}</b>　出発 ${esc(v.dep)} / 帰国 ${esc(v.ret)}</div>`;
     $('f-exam-wrap').hidden = !((res.option && res.option.typeId.startsWith('S-C')) ||
       (res.options && res.options.some((o) => o.typeId.startsWith('S-C'))));
     if (res.status === 'error') { box.innerHTML = `<div class="notice">${esc(res.message)}</div>`; return; }
@@ -214,16 +229,20 @@
   function runBatch(text) {
     const rows = parseCsv(text);
     if (!rows.length) { $('batch-result').innerHTML = '<div class="notice">読み込める行がありません</div>'; return; }
-    let ni = 0, di = 1, ri = 2, ei = 3, start = 0;
+    let ni = 0, di = 1, ri = 2, ei = 3, start = 0, si = -1, gi = -1, ci = -1, mi = -1;
     if (/出発|帰国|氏名|名前/.test(rows[0].join(','))) {
       const f = (re, d) => { const i = rows[0].findIndex((x) => re.test(x)); return i < 0 ? d : i; };
       ni = f(/氏名|名前/, 0); di = f(/出発/, 1); ri = f(/帰国/, 2); ei = f(/受験|期末/, -1); start = 1;
+      si = f(/校種/, -1); gi = f(/学年/, -1); ci = f(/^組|クラス/, -1); mi = f(/番号/, -1);
     }
     batchRows = rows.slice(start).map((r) => {
       const ex = ei >= 0 && r[ei] ? (/全|all|C-?2/i.test(r[ei]) ? 'all' : /未|some|C-?1/i.test(r[ei]) ? 'some' : 'auto') : 'auto';
       const dep = normDate(r[di]), ret = normDate(r[ri]);
       const res = judge({ dep: r[di], ret: r[ri], cals, exam: ex });
-      return { name: (r[ni] || '').trim(), depRaw: r[di] || '', retRaw: r[ri] || '', dep, ret, ex, res };
+      return {
+        name: (r[ni] || '').trim(), depRaw: r[di] || '', retRaw: r[ri] || '', dep, ret, ex, res,
+        school: normSchool(si >= 0 ? r[si] : ''), grade: gi >= 0 ? normGrade(r[gi]) : '', cls: ci >= 0 ? normCls(r[ci]) : '', num: mi >= 0 ? normNum(r[mi]) : '',
+      };
     });
     renderBatch();
   }
@@ -237,10 +256,10 @@
   }
   function renderBatch() {
     if (!batchRows.length) { $('batch-result').innerHTML = ''; return; }
-    let h = '<div class="row"><button id="csv-out">結果をCSVで保存</button></div><div class="scroll"><table class="res"><thead><tr><th>氏名</th><th>出発日</th><th>帰国日</th><th>判定</th><th>出発区間</th><th>帰国区間</th><th>注意</th><th></th></tr></thead><tbody>';
+    let h = '<div class="row"><button id="csv-out">結果をCSVで保存</button></div><div class="scroll"><table class="res"><thead><tr><th>所属</th><th>番号</th><th>氏名</th><th>出発日</th><th>帰国日</th><th>判定</th><th>出発区間</th><th>帰国区間</th><th>注意</th><th></th></tr></thead><tbody>';
     batchRows.forEach((b, i) => {
       const c = batchCells(b);
-      h += `<tr><td>${esc(b.name)}</td><td>${esc(b.depRaw)}</td><td>${esc(b.retRaw)}</td><td class="${c.bad ? 'bad' : 't'}">${esc(c.type)}</td><td>${esc(c.dep)}</td><td>${esc(c.ret)}</td><td>${esc(c.note)}</td>
+      h += `<tr><td>${esc(affil({ school: b.school, grade: b.grade, cls: b.cls }))}</td><td>${esc(b.num)}</td><td>${esc(b.name)}</td><td>${esc(b.depRaw)}</td><td>${esc(b.retRaw)}</td><td class="${c.bad ? 'bad' : 't'}">${esc(c.type)}</td><td>${esc(c.dep)}</td><td>${esc(c.ret)}</td><td>${esc(c.note)}</td>
         <td>${b.dep && b.ret ? `<button class="ghost" data-detail="${i}">詳細</button>` : ''}</td></tr>`;
     });
     $('batch-result').innerHTML = h + '</tbody></table></div>';
@@ -295,7 +314,10 @@
     setTab(b.dataset.tab);
     if (b.dataset.tab === 'students' && !SD.loaded && sdConf().token && sdConf().owner) sdConnect();
   });
-  ['f-name', 'f-dep', 'f-ret', 'f-exam'].forEach((id) => $(id).addEventListener('input', () => { if (id !== 'f-name') state.pick = null; renderSingle(); }));
+  ['f-school', 'f-grade', 'f-cls', 'f-num', 'f-name', 'f-dep', 'f-ret', 'f-exam'].forEach((id) => $(id).addEventListener('input', () => {
+    if (['f-dep', 'f-ret', 'f-exam'].includes(id)) state.pick = null;
+    renderSingle();
+  }));
   $('result').addEventListener('click', (e) => {
     if (e.target.closest('[data-print]')) { window.print(); return; }
     if (e.target.closest('[data-save]')) { saveCurrent(); return; }
@@ -306,7 +328,7 @@
   window.addEventListener('beforeprint', () => {
     oldTitle = document.title;
     const badge = document.querySelector('#result .badge'), nm = $('f-name').value.trim();
-    document.title = ['留学成績処理', nm, badge ? badge.textContent : ''].filter(Boolean).join('_');
+    document.title = ['留学成績処理', affil(inputs()), nm, badge ? badge.textContent : ''].filter(Boolean).join('_');
   });
   window.addEventListener('afterprint', () => { document.title = oldTitle; });
   $('ref-chips').addEventListener('click', (e) => { const b = e.target.closest('[data-ref]'); if (b) { refId = b.dataset.ref; renderRef(); } });
@@ -315,17 +337,18 @@
     const f = e.target.files[0]; if (!f) return;
     const rd = new FileReader(); rd.onload = () => runBatch(decode(rd.result)); rd.readAsArrayBuffer(f);
   });
-  $('csv-tpl').addEventListener('click', () => download('留学生_日付テンプレート.csv', '氏名,出発日,帰国日\n山田 花子,2026-08-25,2027-06-28\n鈴木 太郎,2026-07-25,2026-09-22\n'));
+  $('csv-tpl').addEventListener('click', () => download('留学生_日付テンプレート.csv', '氏名,校種,学年,組,番号,出発日,帰国日\n山田 花子,高校,1,3,12,2026-08-25,2027-06-28\n鈴木 太郎,高校,1,3,13,2026-07-25,2026-09-22\n'));
   $('batch-result').addEventListener('click', (e) => {
     const d = e.target.closest('[data-detail]');
     if (d) {
       const b = batchRows[+d.dataset.detail];
       $('f-name').value = b.name; $('f-dep').value = b.dep; $('f-ret').value = b.ret; $('f-exam').value = b.ex; state.pick = null; state.currentId = null; $('save-msg').textContent = '';
+      $('f-school').value = b.school; $('f-grade').value = b.grade || '1'; $('f-cls').value = b.cls; $('f-num').value = b.num;
       renderSingle(); setTab('single'); window.scrollTo(0, 0); return;
     }
     if (e.target.id === 'csv-out') {
-      const lines = ['氏名,出発日,帰国日,判定,出発区間,帰国区間,注意'].concat(batchRows.map((b) => {
-        const c = batchCells(b); return [b.name, b.depRaw, b.retRaw, c.type, c.dep, c.ret, c.note].map(q).join(',');
+      const lines = ['校種,学年,組,番号,氏名,出発日,帰国日,判定,出発区間,帰国区間,注意'].concat(batchRows.map((b) => {
+        const c = batchCells(b); return [b.school, b.grade, b.cls, b.num, b.name, b.depRaw, b.retRaw, c.type, c.dep, c.ret, c.note].map(q).join(',');
       }));
       download('留学生_判定結果.csv', lines.join('\n') + '\n');
     }
@@ -473,35 +496,49 @@
     if (!v.name.trim()) { msg.textContent = '氏名を入力してから保存してください'; msg.style.color = 'var(--danger)'; return; }
     if (!typeId) { msg.textContent = '判定が確定してから保存してください'; msg.style.color = 'var(--danger)'; return; }
     msg.style.color = 'var(--sub)'; msg.textContent = '保存中…';
-    const rec = { id: state.currentId || null, name: v.name.trim(), dep: v.dep, ret: v.ret, exam: v.exam, pick: state.pick || null, typeId, memo: $('f-memo').value.trim(), updated: new Date().toISOString() };
+    const rec = { id: state.currentId || null, school: v.school, grade: v.grade, cls: v.cls, num: normNum(v.num), name: v.name.trim(), dep: v.dep, ret: v.ret, exam: v.exam, pick: state.pick || null, typeId, updated: new Date().toISOString() };
     try {
       await sdMutate((list) => {
         let i = rec.id ? list.findIndex((x) => x.id === rec.id) : list.findIndex((x) => x.name === rec.name && x.dep === rec.dep);
-        if (i >= 0) rec.id = list[i].id; else rec.id = newId();
+        if (i >= 0) { rec.id = list[i].id; if (list[i].memo) rec.memo = list[i].memo; } else rec.id = newId();  // 旧データのメモは消さずに引き継ぐ
         if (i >= 0) list[i] = rec; else list.push(rec);
         return list;
       }, `${rec.name} を保存`);
       state.currentId = rec.id;
-      msg.textContent = `保存しました：${rec.name}（${TYPES[typeId].label}）`; renderStudents();
+      msg.textContent = `保存しました：${affil(rec)} ${rec.name}（${TYPES[typeId].label}）`; renderStudents();
     } catch (err) { msg.style.color = 'var(--danger)'; msg.textContent = err.message; }
   }
   function renderStudents() {
     $('sd-panel').hidden = !SD.loaded;
     if (!SD.loaded) return;
-    const q = $('sd-q').value.trim().toLowerCase();
-    const list = SD.list.filter((r) => !q || (r.name + ' ' + (r.memo || '')).toLowerCase().includes(q)).sort((a, b) => (a.updated < b.updated ? 1 : -1));
-    if (!list.length) { $('sd-list').innerHTML = '<div class="empty">保存された生徒はまだいません。個別判定で「判定を保存」を押すと、ここに並びます。</div>'; return; }
-    $('sd-list').innerHTML = '<div class="scroll"><table class="res"><thead><tr><th>氏名</th><th>出発日</th><th>帰国日</th><th>判定</th><th>メモ</th><th>更新</th><th></th></tr></thead><tbody>' +
-      list.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.dep)}</td><td>${esc(r.ret)}</td><td class="t">${esc(sdLabel(r))}</td><td>${esc(r.memo || '')}</td><td>${esc((r.updated || '').slice(0, 10))}</td>
+    const q = $('sd-q').value.trim().toLowerCase(), fs = $('sd-school').value, fg = $('sd-grade').value, fc = normCls($('sd-cls').value);
+    const list = SD.list
+      .filter((r) => (!q || (r.name || '').toLowerCase().includes(q)) && (!fs || r.school === fs) && (!fg || String(r.grade) === fg) && (!fc || normCls(r.cls) === fc))
+      .sort(cmpRec);
+    if (!SD.list.length) { $('sd-list').innerHTML = '<div class="empty">保存された生徒はまだいません。個別判定で「判定を保存」を押すと、ここに並びます。</div>'; return; }
+    if (!list.length) { $('sd-list').innerHTML = '<div class="empty">条件に合う生徒がいません。</div>'; return; }
+    const hasMemo = list.some((r) => r.memo);
+    $('sd-list').innerHTML = `<p class="small" style="margin:0 0 6px">${list.length}件（校種・学年・組・番号の順）</p><div class="scroll"><table class="res"><thead><tr><th>所属</th><th>番号</th><th>氏名</th><th>出発日</th><th>帰国日</th><th>判定</th>${hasMemo ? '<th>メモ</th>' : ''}<th>更新</th><th></th></tr></thead><tbody>` +
+      list.map((r) => `<tr><td>${esc(affil({ school: r.school, grade: r.grade, cls: r.cls }) || '（未設定）')}</td><td>${esc(r.num || '')}</td><td>${esc(r.name)}</td><td>${esc(r.dep)}</td><td>${esc(r.ret)}</td><td class="t">${esc(sdLabel(r))}</td>${hasMemo ? `<td>${esc(r.memo || '')}</td>` : ''}<td>${esc((r.updated || '').slice(0, 10))}</td>
         <td style="white-space:nowrap"><button class="ghost" data-open="${esc(r.id)}">開く</button> <button class="ghost danger" data-del="${esc(r.id)}">削除</button></td></tr>`).join('') + '</tbody></table></div>';
   }
+  /* 並び順：中学→高校、学年、組、番号、氏名 */
+  function cmpRec(a, b) {
+    const ord = { 中学: 0, 高校: 1 };
+    const so = (ord[a.school] === undefined ? 9 : ord[a.school]) - (ord[b.school] === undefined ? 9 : ord[b.school]); if (so) return so;
+    const g = (+a.grade || 9) - (+b.grade || 9); if (g) return g;
+    const c = String(a.cls || '￿').localeCompare(String(b.cls || '￿'), 'ja', { numeric: true }); if (c) return c;
+    const n = (+a.num || 9999) - (+b.num || 9999); if (n) return n;
+    return String(a.name).localeCompare(String(b.name), 'ja');
+  }
   $('sd-connect').addEventListener('click', sdConnect);
-  $('sd-q').addEventListener('input', renderStudents);
+  ['sd-q', 'sd-school', 'sd-grade', 'sd-cls'].forEach((id) => $(id).addEventListener('input', renderStudents));
   $('sd-list').addEventListener('click', async (e) => {
     const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
     if (o) {
       const r = SD.list.find((x) => x.id === o.dataset.open); if (!r) return;
-      $('f-name').value = r.name; $('f-dep').value = r.dep; $('f-ret').value = r.ret; $('f-exam').value = r.exam || 'auto'; $('f-memo').value = r.memo || '';
+      $('f-name').value = r.name; $('f-dep').value = r.dep; $('f-ret').value = r.ret; $('f-exam').value = r.exam || 'auto';
+      $('f-school').value = r.school || '高校'; $('f-grade').value = r.grade ? String(r.grade) : '1'; $('f-cls').value = r.cls || ''; $('f-num').value = r.num || '';
       state.pick = r.pick || null; state.currentId = r.id; renderSingle(); setTab('single'); window.scrollTo(0, 0);
       $('save-msg').style.color = 'var(--sub)'; $('save-msg').textContent = `「${r.name}」を開いています。保存すると上書きされます。`;
     }
@@ -512,11 +549,11 @@
     }
   });
   $('sd-csv').addEventListener('click', () => {
-    const lines = ['氏名,出発日,帰国日,判定,メモ,更新日'].concat(SD.list.map((r) => [r.name, r.dep, r.ret, sdLabel(r), r.memo || '', (r.updated || '').slice(0, 10)].map(q).join(',')));
+    const lines = ['校種,学年,組,番号,氏名,出発日,帰国日,判定,更新日,メモ'].concat([...SD.list].sort(cmpRec).map((r) => [r.school || '', r.grade || '', r.cls || '', r.num || '', r.name, r.dep, r.ret, sdLabel(r), (r.updated || '').slice(0, 10), r.memo || ''].map(q).join(',')));
     download('留学生_保存一覧.csv', lines.join('\n') + '\n');
   });
   $('f-clear').addEventListener('click', () => {
-    ['f-name', 'f-dep', 'f-ret', 'f-memo'].forEach((id) => { $(id).value = ''; });
+    ['f-name', 'f-num', 'f-dep', 'f-ret'].forEach((id) => { $(id).value = ''; });   // 校種・学年・組は残す（同じクラスを続けて入力できる）
     $('f-exam').value = 'auto'; state.pick = null; state.currentId = null; $('save-msg').textContent = ''; renderSingle();
   });
   (function initSd() {

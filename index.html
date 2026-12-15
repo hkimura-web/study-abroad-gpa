@@ -26,7 +26,17 @@
   <section id="tab-single" class="tab on">
     <div class="panel no-print">
       <div class="fields">
-        <label>氏名・メモ（印刷用／保存されません）<input id="f-name" type="text" placeholder="例：山田 花子"></label>
+        <label>校種
+          <select id="f-school" class="sm"><option value="高校" selected>高校</option><option value="中学">中学</option></select>
+        </label>
+        <label>学年
+          <select id="f-grade" class="sm"><option value="1" selected>1年</option><option value="2">2年</option><option value="3">3年</option></select>
+        </label>
+        <label>組<input id="f-cls" class="sm" type="text" maxlength="4" autocomplete="off" placeholder="例：3"></label>
+        <label>番号<input id="f-num" class="sm" type="text" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="例：12"></label>
+        <label>氏名<input id="f-name" type="text" autocomplete="off" placeholder="例：山田 花子"></label>
+      </div>
+      <div class="fields" style="margin-top:14px">
         <label>出発日<input id="f-dep" type="date"></label>
         <label>帰国日<input id="f-ret" type="date"></label>
         <label id="f-exam-wrap" hidden>1学期期末試験の受験
@@ -36,9 +46,8 @@
             <option value="some">未受験の科目がある（C-1）</option>
           </select>
         </label>
-        <label>メモ（任意）<input id="f-memo" type="text" placeholder="例：2年3組"></label>
       </div>
-      <div class="row"><button id="f-clear" class="ghost">入力をクリア（新しい生徒）</button></div>
+      <div class="row"><button id="f-clear" class="ghost">次の生徒へ（氏名・番号・日付をクリア）</button><span class="small" style="margin:0">校種・学年・組はそのまま残ります</span></div>
     </div>
     <div id="save-msg" class="small no-print"></div>
     <div id="calwarn" class="notice no-print" hidden>学校暦が初期値（仮の例）のままです。「学校暦設定」で実際の日程に直すと、休業期間や試験期間の判定が正確になります。</div>
@@ -53,7 +62,7 @@
         <input id="csv-file" type="file" accept=".csv,.txt">
         <button id="csv-tpl" class="ghost">テンプレートCSVをダウンロード</button>
       </div>
-      <p class="small">列：氏名, 出発日, 帰国日（日付は 2026-07-25 や 2026/7/25 の形式）。任意で「期末受験」列（全/未）。Excelで保存したCSV（Shift_JIS）もそのまま読めます。</p>
+      <p class="small">列：氏名, 校種, 学年, 組, 番号, 出発日, 帰国日（日付は 2026-07-25 や 2026/7/25 の形式）。校種を空にすると高校として扱います。任意で「期末受験」列（全/未）。Excelで保存したCSV（Shift_JIS）もそのまま読めます。</p>
     </div>
     <div id="batch-result"></div>
   </section>
@@ -73,7 +82,10 @@
     </div>
     <div class="panel" id="sd-panel" hidden>
       <div class="row">
-        <input id="sd-q" type="text" placeholder="氏名・メモで検索">
+        <select id="sd-school" class="filter"><option value="">校種：すべて</option><option value="中学">中学</option><option value="高校">高校</option></select>
+        <select id="sd-grade" class="filter"><option value="">学年：すべて</option><option value="1">1年</option><option value="2">2年</option><option value="3">3年</option></select>
+        <input id="sd-cls" class="sm" type="text" maxlength="4" placeholder="組" autocomplete="off">
+        <input id="sd-q" type="text" placeholder="氏名で検索" autocomplete="off">
         <button id="sd-csv" class="ghost">一覧をCSVで保存</button>
       </div>
       <div id="sd-list"></div>
