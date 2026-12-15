@@ -510,7 +510,8 @@
     } catch (err) { msg.style.color = 'var(--danger)'; msg.textContent = err.message; }
   }
   /* 一覧のその場編集：変更はいったん SD.edits に溜めて、まとめて保存する */
-  const EDIT_KEYS = ['school', 'grade', 'cls', 'num', 'name'];
+  const EDIT_KEYS = ['school', 'grade', 'cls', 'num', 'name', 'memo'];
+  const MEMO_RE = /^\s*(中学|高校)?\s*([1-3１-３])\s*年\s*([0-9０-９]{1,2})\s*組\s*(?:([0-9０-９]{1,3})\s*番)?\s*$/;   // 例：高校1年2組24番
   SD.edits = {};
   const eff = (r) => ({ ...r, ...(SD.edits[r.id] || {}) });
   const optHtml = (pairs, cur) => pairs.map(([v, l]) => `<option value="${v}"${String(cur == null ? '' : cur) === v ? ' selected' : ''}>${l}</option>`).join('');
@@ -530,7 +531,8 @@
       校種 <select id="bulk-school">${optHtml([['', '変えない'], ['中学', '中学'], ['高校', '高校']], '')}</select>
       学年 <select id="bulk-grade">${optHtml([['', '変えない'], ['1', '1年'], ['2', '2年'], ['3', '3年']], '')}</select>
       組 <input id="bulk-cls" type="text" class="sm" maxlength="4" placeholder="変えない" autocomplete="off">
-      <button class="ghost" data-act="bulk">設定する</button></div>`;
+      <button class="ghost" data-act="bulk">設定する</button>
+      ${list.some((r) => MEMO_RE.test(r.memo || '')) ? '<button class="ghost" data-act="from-memo">メモ（例：高校1年2組24番）から所属を読み取る</button>' : ''}</div>`;
     $('sd-list').innerHTML = `<div class="editbar" id="sd-bar"></div>${bulk}<p class="small" style="margin:6px 0">${list.length}件（校種・学年・組・番号の順）。校種・学年・組・番号・氏名は、そのまま書き換えられます。</p><div class="scroll"><table class="res edit"><thead><tr><th>校種</th><th>学年</th><th>組</th><th>番号</th><th>氏名</th><th>出発日</th><th>帰国日</th><th>判定</th>${hasMemo ? '<th>メモ</th>' : ''}<th>更新</th><th></th></tr></thead><tbody>` +
       list.map((r) => `<tr data-id="${esc(r.id)}" class="${SD.edits[r.id] ? 'dirty' : ''}">
         <td><select data-f="school">${optHtml(SCHOOL_OPTS, r.school)}</select></td>
@@ -541,6 +543,10 @@
         <td>${esc(r.dep)}</td><td>${esc(r.ret)}</td><td class="t">${esc(sdLabel(r))}</td>${hasMemo ? `<td>${esc(r.memo || '')}</td>` : ''}<td>${esc((r.updated || '').slice(0, 10))}</td>
         <td style="white-space:nowrap"><button class="ghost" data-open="${esc(r.id)}">開く</button> <button class="ghost danger" data-del="${esc(r.id)}">削除</button></td></tr>`).join('') + '</tbody></table></div>';
     updateBar();
+  }
+  function visibleRows() {
+    const q = $('sd-q').value.trim().toLowerCase(), fs = $('sd-school').value, fg = $('sd-grade').value, fc = normCls($('sd-cls').value);
+    return SD.list.map(eff).filter((r) => (!q || (r.name || '').toLowerCase().includes(q)) && (!fs || r.school === fs) && (!fg || String(r.grade) === fg) && (!fc || normCls(r.cls) === fc));
   }
   function updateBar() {
     const bar = $('sd-bar'); if (!bar) return;
@@ -560,7 +566,7 @@
       const base = SD.list.find((x) => x.id === id), e = { ...base, ...SD.edits[id] };
       const name = String(e.name || '').trim();
       if (!name) { sdMsg('氏名が空の行があります。入力してから保存してください', true); return; }
-      clean[id] = { school: e.school || '', grade: normGrade(e.grade), cls: normCls(e.cls), num: normNum(e.num), name };
+      clean[id] = { school: e.school || '', grade: normGrade(e.grade), cls: normCls(e.cls), num: normNum(e.num), name, ...(SD.edits[id].memo !== undefined ? { memo: SD.edits[id].memo } : {}) };
     }
     sdMsg('保存中…');
     try {
@@ -590,6 +596,15 @@
     if (act) {
       if (act.dataset.act === 'save-edits') await saveEdits();
       if (act.dataset.act === 'undo-edits') { SD.edits = {}; renderStudents(); sdMsg('変更を取り消しました'); }
+      if (act.dataset.act === 'from-memo') {
+        let n = 0;
+        visibleRows().forEach((r) => {
+          const m = String(r.memo || '').match(MEMO_RE); if (!m) return;
+          setEdit(r.id, { school: m[1] || '高校', grade: normGrade(m[2]), cls: normCls(m[3]), num: m[4] ? normNum(m[4]) : '', memo: '' }); n++;
+        });
+        renderStudents();
+        sdMsg(n ? `${n}人分を表に反映しました（メモの内容は所属欄へ移します）。確かめて「まとめて保存」を押してください` : '読み取れるメモがありませんでした', !n);
+      }
       if (act.dataset.act === 'bulk') {
         const sc = $('bulk-school').value, gr = $('bulk-grade').value, cl = normCls($('bulk-cls').value);
         if (!sc && !gr && !cl) { sdMsg('まとめて設定する項目（校種・学年・組）を選んでください', true); return; }
