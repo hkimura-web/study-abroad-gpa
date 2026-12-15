@@ -124,3 +124,5 @@ h1 a:hover { text-decoration: underline; }
 .bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--accent-weak); border-radius: 8px; padding: 8px 12px; font-size: 13.5px; }
 .bulk select, .bulk input { min-width: 0; width: auto; padding: 4px 6px; } .bulk input.sm { width: 84px; }
 .res.edit td { white-space: nowrap; }
+.res.edit input.memo { width: 180px; }
+.res tr.just td { background: #dff3e4; }

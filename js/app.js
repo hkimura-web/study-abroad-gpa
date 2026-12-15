@@ -506,7 +506,12 @@
         return list;
       }, `${rec.name} を保存`);
       state.currentId = rec.id;
-      msg.textContent = `保存しました：${affil(rec)} ${rec.name}（${TYPES[typeId].label}）`; renderStudents();
+      msg.textContent = `保存しました：${affil(rec)} ${rec.name}（${TYPES[typeId].label}）`;
+      SD.justId = rec.id; renderStudents();
+      sdMsg(`保存しました：${affil(rec)} ${rec.name}（${TYPES[typeId].label}）`);
+      setTab('students'); window.scrollTo(0, 0);               // 保存したら生徒一覧へ移動
+      const row = document.querySelector(`#sd-list tr[data-id="${rec.id}"]`);
+      if (row) { row.scrollIntoView({ block: 'center' }); setTimeout(() => { row.classList.remove('just'); SD.justId = null; }, 4000); }
     } catch (err) { msg.style.color = 'var(--danger)'; msg.textContent = err.message; }
   }
   /* 一覧のその場編集：変更はいったん SD.edits に溜めて、まとめて保存する */
@@ -526,21 +531,20 @@
       .sort(cmpRec);
     if (!SD.list.length) { $('sd-list').innerHTML = '<div class="empty">保存された生徒はまだいません。個別判定で「判定を保存」を押すと、ここに並びます。</div>'; return; }
     if (!list.length) { $('sd-list').innerHTML = '<div class="empty">条件に合う生徒がいません。</div>'; return; }
-    const hasMemo = list.some((r) => r.memo);
     const bulk = `<div class="bulk"><b>表示中の${list.length}人にまとめて設定</b>
       校種 <select id="bulk-school">${optHtml([['', '変えない'], ['中学', '中学'], ['高校', '高校']], '')}</select>
       学年 <select id="bulk-grade">${optHtml([['', '変えない'], ['1', '1年'], ['2', '2年'], ['3', '3年']], '')}</select>
       組 <input id="bulk-cls" type="text" class="sm" maxlength="4" placeholder="変えない" autocomplete="off">
       <button class="ghost" data-act="bulk">設定する</button>
       ${list.some((r) => MEMO_RE.test(r.memo || '')) ? '<button class="ghost" data-act="from-memo">メモ（例：高校1年2組24番）から所属を読み取る</button>' : ''}</div>`;
-    $('sd-list').innerHTML = `<div class="editbar" id="sd-bar"></div>${bulk}<p class="small" style="margin:6px 0">${list.length}件（校種・学年・組・番号の順）。校種・学年・組・番号・氏名は、そのまま書き換えられます。</p><div class="scroll"><table class="res edit"><thead><tr><th>校種</th><th>学年</th><th>組</th><th>番号</th><th>氏名</th><th>出発日</th><th>帰国日</th><th>判定</th>${hasMemo ? '<th>メモ</th>' : ''}<th>更新</th><th></th></tr></thead><tbody>` +
-      list.map((r) => `<tr data-id="${esc(r.id)}" class="${SD.edits[r.id] ? 'dirty' : ''}">
+    $('sd-list').innerHTML = `<div class="editbar" id="sd-bar"></div>${bulk}<p class="small" style="margin:6px 0">${list.length}件（校種・学年・組・番号の順）。校種・学年・組・番号・氏名・メモは、そのまま書き換えられます（メモを空にすると削除）。</p><div class="scroll"><table class="res edit"><thead><tr><th>校種</th><th>学年</th><th>組</th><th>番号</th><th>氏名</th><th>出発日</th><th>帰国日</th><th>判定</th><th>メモ</th><th>更新</th><th></th></tr></thead><tbody>` +
+      list.map((r) => `<tr data-id="${esc(r.id)}" class="${SD.edits[r.id] ? 'dirty' : ''}${SD.justId === r.id ? ' just' : ''}">
         <td><select data-f="school">${optHtml(SCHOOL_OPTS, r.school)}</select></td>
         <td><select data-f="grade">${optHtml(GRADE_OPTS, r.grade)}</select></td>
         <td><input data-f="cls" class="sm" type="text" maxlength="4" value="${esc(r.cls || '')}" autocomplete="off"></td>
         <td><input data-f="num" class="sm" type="text" inputmode="numeric" maxlength="3" value="${esc(r.num || '')}" autocomplete="off"></td>
         <td><input data-f="name" class="nm" type="text" value="${esc(r.name)}" autocomplete="off"></td>
-        <td>${esc(r.dep)}</td><td>${esc(r.ret)}</td><td class="t">${esc(sdLabel(r))}</td>${hasMemo ? `<td>${esc(r.memo || '')}</td>` : ''}<td>${esc((r.updated || '').slice(0, 10))}</td>
+        <td>${esc(r.dep)}</td><td>${esc(r.ret)}</td><td class="t">${esc(sdLabel(r))}</td><td><input data-f="memo" class="memo" type="text" maxlength="60" value="${esc(r.memo || '')}" autocomplete="off"></td><td>${esc((r.updated || '').slice(0, 10))}</td>
         <td style="white-space:nowrap"><button class="ghost" data-open="${esc(r.id)}">開く</button> <button class="ghost danger" data-del="${esc(r.id)}">削除</button></td></tr>`).join('') + '</tbody></table></div>';
     updateBar();
   }
